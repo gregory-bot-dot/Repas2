@@ -1308,7 +1308,8 @@ function importTikTokRecipe(url){
     return wait(1200).then(function(){
       return requestTikTokMeta(token,0);
     }).then(function(meta){
-      return fetch(AI_PROXY+"/tiktok/transcribe",{
+      return wait(1200).then(function(){
+        return fetch(AI_PROXY+"/tiktok/transcribe",{
         method:"POST",
         headers:{
           "Content-Type":"application/json",
@@ -1324,6 +1325,7 @@ function importTikTokRecipe(url){
         });
       }).catch(function(){
         return {meta:meta,transcription:"",transcriptionError:"Transcription audio momentanément indisponible."};
+      });
       });
     });
   }).then(function(source){
