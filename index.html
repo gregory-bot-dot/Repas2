@@ -1128,6 +1128,26 @@ function openTikTokImport(){
       }
       result.appendChild(media);
       result.appendChild(el("p","hint","L’audio est traité temporairement pour la transcription. Aucun fichier audio ou vidéo n’est enregistré dans Repas2."));
+      var recipeName=String(r.name||data.meta.title||"Recette TikTok").trim();
+      var draft={nom:recipeName,cat:catOfName(recipeName),personnes:Math.max(1,parseInt(r.servings,10)||state.people||2),ing:Array.isArray(r.ingredients)?r.ingredients.slice():[],steps:Array.isArray(r.steps)?r.steps.slice():[]};
+      var favBtn=el("button","btn",isFav(draft.nom)?"★ Retirer des favoris":"☆ Mettre en favori");
+      favBtn.type="button";favBtn.style.width="100%";favBtn.style.marginTop="12px";
+      favBtn.addEventListener("click",function(){toggleFav(draft);favBtn.textContent=isFav(draft.nom)?"★ Retirer des favoris":"☆ Mettre en favori";toast(isFav(draft.nom)?"Ajouté aux favoris":"Retiré des favoris");});
+      result.appendChild(favBtn);
+      result.appendChild(el("h2","aisle","Ajouter à un jour précis"));
+      var assign=el("div","assign"),daySel=document.createElement("select"),slotSel=document.createElement("select");
+      DAYS.forEach(function(day,i){var o=document.createElement("option");o.value=String(i);o.textContent=day;daySel.appendChild(o);});
+      SLOTS.forEach(function(slot){var o=document.createElement("option");o.value=slot[0];o.textContent=slot[1];slotSel.appendChild(o);});
+      daySel.value=String(todayIdx());slotSel.value="m";
+      assign.appendChild(daySel);assign.appendChild(slotSel);result.appendChild(assign);
+      var planBtn=el("button","btn main","Ajouter au planning");planBtn.type="button";planBtn.style.width="100%";planBtn.style.marginTop="8px";
+      planBtn.addEventListener("click",function(){
+        var key=daySel.value+"-"+slotSel.value;
+        if(state.meals[key]&&state.meals[key].name&&!confirm("Ce créneau est déjà rempli. Le remplacer ?"))return;
+        state.meals[key]={name:draft.nom,ing:draft.ing.join("\n"),steps:stepsText(draft),base:draft.personnes,people:state.people||2};
+        save();toast("Recette ajoutée à "+keyTitle(key));
+      });
+      result.appendChild(planBtn);
     }).catch(function(err){
       result.textContent="Impossible d’analyser ce lien : "+(err&&err.message?err.message:"erreur inconnue");
     }).then(function(){analyse.disabled=false;});
