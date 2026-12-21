@@ -207,7 +207,10 @@ textarea{min-height:130px;resize:vertical}
       <button type="button" class="btn main" id="f-paste" style="flex:0 0 auto; padding:10px 16px; font-weight:800;">Coller</button>
     </div>
 
-    <div class="bar" style="margin:8px 0 0"><button type="button" class="btn" id="f-import">Importer les ingrédients</button></div>
+<div class="bar" style="margin:8px 0 0; gap:8px; flex-wrap:wrap">
+  <button type="button" class="btn" id="f-import">Importer les ingrédients</button>
+  <button type="button" class="btn main" id="f-tiktok-import">Importer depuis TikTok</button>
+</div>
 
     <!-- Mode reste + favoris -->
     <div class="bar" style="margin:12px 0 4px; gap:8px; flex-wrap:wrap">
@@ -1286,6 +1289,17 @@ document.getElementById("f-import").addEventListener("click",function(){
     document.getElementById("f-ing").focus();
 
   });
+});
+document.getElementById("f-tiktok-import").addEventListener("click",function(){
+  var url=document.getElementById("f-url").value.trim();
+
+  if(!/(^|\.)tiktok\.com\//i.test(url)){
+    toast("Colle d’abord un lien TikTok dans le champ URL");
+    document.getElementById("f-url").focus();
+    return;
+  }
+
+  document.getElementById("f-import").click();
 });
 document.getElementById("f-paste").addEventListener("click",async function(){
   var text="";
