@@ -1221,11 +1221,21 @@ function parseTikTokAI(text){
 }
 
 function importTikTokRecipe(url){
-  var endpoint="https://www.tiktok.com/oembed?url="
-    +encodeURIComponent(url);
-
-  return fetchPage(endpoint,0).then(function(raw){
-    var meta=JSON.parse(raw);
+  return getAiToken().then(function(token){
+    return fetch(AI_PROXY+"/tiktok/oembed",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "Authorization":"Bearer "+token
+      },
+      body:JSON.stringify({url:url})
+    });
+  }).then(function(response){
+    if(!response.ok)return response.json().then(function(data){
+      throw new Error(data.error||"Récupération TikTok impossible.");
+    });
+    return response.json();
+  }).then(function(meta){
     var caption=String(meta.title||"").trim();
 
     if(!caption){
