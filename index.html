@@ -1338,7 +1338,7 @@ function parseTikTokRecipeSource(source){
     "Légende TikTok : "+(caption||"(aucune légende exploitable)")+"\\n\\n"+
     "Transcription audio : "+(transcript||"(aucune transcription disponible)");
 
-  return aiStream(prompt,null,[]).then(function(answer){
+  return aiStream(prompt,null,[],false).then(function(answer){
     return {
       meta:source.meta,
       transcription:transcript,
@@ -1582,7 +1582,7 @@ function getAiToken(){
 }
 
 /* Appel au proxy en flux : onText reçoit le texte au fur et à mesure */
-function aiStream(prompt,onText,bucket){
+function aiStream(prompt,onText,bucket,stream){
   var ctl=new AbortController();bucket.push(ctl);
   var t=setTimeout(function(){ctl.abort();},80000);
   function done(){clearTimeout(t);var i=bucket.indexOf(ctl);if(i>-1)bucket.splice(i,1);}
@@ -1592,7 +1592,7 @@ function aiStream(prompt,onText,bucket){
         "Content-Type":"application/json",
         "Authorization":"Bearer "+token
       },
-      body:JSON.stringify({mode:AI_MODE,messages:[{role:"user",content:prompt}],stream:true}),
+      body:JSON.stringify({mode:AI_MODE,messages:[{role:"user",content:prompt}],stream:stream!==false}),
       signal:ctl.signal});
   }).then(function(r){
     if(!r.ok)return r.text().then(function(x){
