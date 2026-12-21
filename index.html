@@ -1070,6 +1070,9 @@ function renderTikTokPreview(result,data){
       result.appendChild(el("h2","aisle","Transcription audio"));
       if(data.transcription){
         result.appendChild(el("p","",data.transcription));
+        if(data.transcriptionRelevant===false){
+          result.appendChild(el("p","hint","Cette transcription semble contenir de la musique ou des sous-titres parasites. Elle a été écartée de l’analyse de la recette."));
+        }
       }else{
         result.appendChild(el("p","hint",data.transcriptionError||"Aucune transcription disponible."));
       }
@@ -1312,9 +1315,17 @@ function parseTikTokAI(text){
   return JSON.parse(clean.slice(start,end+1));
 }
 
+function isLikelyRecipeTranscript(text){
+  var value=String(text||"").toLowerCase();
+  if(!value)return false;
+  return /(?:^|[^a-zà-ÿ])(?:on ajoute|ajoutez|ajouter|versez|verser|mélangez|mélanger|remuez|remuer|coupez|couper|émincez|émincer|faites cuire|faire cuire|cuire|cuisson|enfournez|enfourner|préchauffez|préchauffer|poêle|casserole|four|feu doux|feu moyen|minutes?|grammes?|cuillères?|cuillère|huile|sel|poivre|pâtes|orzo|saucisses?|crème|fromage|add|stir|mix|cook|bake|boil|pan|oven|teaspoons?|tablespoons?)(?=$|[^a-zà-ÿ])/i.test(value);
+}
+
 function parseTikTokRecipeSource(source){
   var caption=String(source.meta.title||"").trim();
   var transcript=String(source.transcription||"").trim();
+  var transcriptionRelevant=isLikelyRecipeTranscript(transcript);
+  var transcriptForPrompt=transcriptionRelevant?transcript:"";
 
   if(!caption&&!transcript){
     return Promise.resolve({
@@ -1327,8 +1338,11 @@ function parseTikTokRecipeSource(source){
 
   var prompt=
     "Tu es un assistant spécialisé dans l'extraction fidèle de recettes. "+
-    "Analyse ensemble la légende TikTok et la transcription de son audio. "+
-    "Utilise les informations des deux sources et regroupe les doublons. "+
+    "La légende TikTok est la source principale et prioritaire. "+
+    "La transcription audio est une source secondaire : utilise-la uniquement si elle contient clairement une personne qui décrit la recette ou sa préparation. "+
+    "Ignore totalement les paroles de chansons, la musique, les génériques, les crédits de sous-titrage, les fragments automatiques incohérents et les bruits transcrits. "+
+    "Si la transcription ne contient pas clairement des explications culinaires, ne l'utilise pas pour compléter ou inventer la recette. "+
+    "Utilise les informations fiables des sources et regroupe les doublons. "+
     "N'invente aucun ingrédient, aucune quantité, aucune durée et aucune étape. "+
     "Si une information est absente ou incertaine, laisse-la vide ou indique qu'elle est à confirmer. "+
     "Réponds uniquement en JSON valide avec les clés : "+
@@ -1336,12 +1350,13 @@ function parseTikTokRecipeSource(source){
     "steps (tableau de textes), servings (nombre ou null). "+
     "Ne transforme pas un simple titre en recette.\\n\\n"+
     "Légende TikTok : "+(caption||"(aucune légende exploitable)")+"\\n\\n"+
-    "Transcription audio : "+(transcript||"(aucune transcription disponible)");
+    "Transcription audio exploitable : "+(transcriptForPrompt||"(aucune explication culinaire fiable ; ignorer la transcription)");
 
   return aiStream(prompt,null,[],false).then(function(answer){
     return {
       meta:source.meta,
       transcription:transcript,
+      transcriptionRelevant:transcriptionRelevant,
       transcriptionError:source.transcriptionError,
       recipe:parseTikTokAI(answer)
     };
