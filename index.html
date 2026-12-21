@@ -1270,12 +1270,8 @@ function parseTikTokAI(text){
 }
 
 function importTikTokRecipe(url){
-  function wait(ms){
-    return new Promise(function(resolve){setTimeout(resolve,ms);});
-  }
-
-  function requestTikTokMeta(token,attempt){
-    return fetch(AI_PROXY+"/tiktok/oembed",{
+  return getAiToken().then(function(token){
+    return fetch(AI_PROXY+"/tiktok/transcribe",{
       method:"POST",
       headers:{
         "Content-Type":"application/json",
@@ -1284,48 +1280,31 @@ function importTikTokRecipe(url){
       body:JSON.stringify({url:url})
     }).then(function(response){
       return response.json().catch(function(){return {};}).then(function(data){
-        if(response.ok)return data;
+        var meta=data.meta||null;
+        var transcript=String(data.text||"").trim();
+        var transcriptionError=response.ok?"":String(data.error||"Transcription audio indisponible.");
 
-        var message=String(data.error||"Récupération TikTok impossible.");
-        var limited=/free api limit|rate.?limit|too many requests|429/i.test(message);
+        if(meta){
+          return {meta:meta,transcription:transcript,transcriptionError:transcriptionError};
+        }
 
-        if(limited&&attempt<2){
-          return wait(attempt===0?1800:3500).then(function(){
-            return requestTikTokMeta(token,attempt+1);
+        return fetch(AI_PROXY+"/tiktok/oembed",{
+          method:"POST",
+          headers:{
+            "Content-Type":"application/json",
+            "Authorization":"Bearer "+token
+          },
+          body:JSON.stringify({url:url})
+        }).then(function(metaResponse){
+          return metaResponse.json().catch(function(){return {};}).then(function(metaData){
+            if(!metaResponse.ok)throw new Error(String(metaData.error||data.error||"Récupération TikTok impossible."));
+            return {
+              meta:metaData,
+              transcription:transcript,
+              transcriptionError:transcriptionError
+            };
           });
-        }
-
-        if(limited){
-          throw new Error("TikWM limite temporairement les demandes. Attends 10 à 20 secondes puis réessaie.");
-        }
-
-        throw new Error(message);
-      });
-    });
-  }
-
-  return getAiToken().then(function(token){
-    return wait(1200).then(function(){
-      return requestTikTokMeta(token,0);
-    }).then(function(meta){
-      return wait(1200).then(function(){
-        return fetch(AI_PROXY+"/tiktok/transcribe",{
-        method:"POST",
-        headers:{
-          "Content-Type":"application/json",
-          "Authorization":"Bearer "+token
-        },
-        body:JSON.stringify({url:url})
-      }).then(function(response){
-        return response.json().catch(function(){return {};}).then(function(data){
-          if(!response.ok){
-            return {meta:meta,transcription:"",transcriptionError:String(data.error||"Transcription audio indisponible.")};
-          }
-          return {meta:meta,transcription:String(data.text||"").trim(),transcriptionError:""};
         });
-      }).catch(function(){
-        return {meta:meta,transcription:"",transcriptionError:"Transcription audio momentanément indisponible."};
-      });
       });
     });
   }).then(function(source){
