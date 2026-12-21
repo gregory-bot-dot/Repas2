@@ -1264,7 +1264,11 @@ function parseTikTokAI(text){
 }
 
 function importTikTokRecipe(url){
-  return getAiToken().then(function(token){
+  function wait(ms){
+    return new Promise(function(resolve){setTimeout(resolve,ms);});
+  }
+
+  function requestTikTokMeta(token,attempt){
     return fetch(AI_PROXY+"/tiktok/oembed",{
       method:"POST",
       headers:{
@@ -1272,12 +1276,32 @@ function importTikTokRecipe(url){
         "Authorization":"Bearer "+token
       },
       body:JSON.stringify({url:url})
+    }).then(function(response){
+      return response.json().catch(function(){return {};}).then(function(data){
+        if(response.ok)return data;
+
+        var message=String(data.error||"Récupération TikTok impossible.");
+        var limited=/free api limit|rate.?limit|too many requests|429/i.test(message);
+
+        if(limited&&attempt<2){
+          return wait(attempt===0?1800:3500).then(function(){
+            return requestTikTokMeta(token,attempt+1);
+          });
+        }
+
+        if(limited){
+          throw new Error("TikWM limite temporairement les demandes. Attends 10 à 20 secondes puis réessaie.");
+        }
+
+        throw new Error(message);
+      });
     });
-  }).then(function(response){
-    if(!response.ok)return response.json().then(function(data){
-      throw new Error(data.error||"Récupération TikTok impossible.");
+  }
+
+  return getAiToken().then(function(token){
+    return wait(1200).then(function(){
+      return requestTikTokMeta(token,0);
     });
-    return response.json();
   }).then(function(meta){
     var caption=String(meta.title||"").trim();
 
