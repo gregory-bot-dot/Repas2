@@ -1078,7 +1078,23 @@ function openTikTokImport(){
       result.appendChild(el("h2","aisle","Étapes"));
       if(r.steps&&r.steps.length)r.steps.forEach(function(x,i){result.appendChild(el("p","",String(i+1)+". "+x));});
       else result.appendChild(el("p","hint","Aucune étape identifiable dans la légende."));
-      result.appendChild(el("p","hint","Pour l’instant, l’analyse utilise la légende TikTok uniquement. L’analyse des images et de la voix sera ajoutée ensuite."));
+      result.appendChild(el("h2","aisle","Diagnostic des médias"));
+      var media=el("div","hint");
+      function mediaStatus(label,value){
+        var line=el("p","",label+": "+(typeof value==="string"&&/^https?:\\/\\//i.test(value)?"Disponible":"Non disponible"));
+        media.appendChild(line);
+      }
+      mediaStatus("Vidéo",data.meta.video_url);
+      mediaStatus("Audio",data.meta.audio_url);
+      mediaStatus("Image de couverture",data.meta.cover_url);
+      if(typeof data.meta.cover_url==="string"&&/^https?:\\/\\//i.test(data.meta.cover_url)){
+        var cover=document.createElement("img");
+        cover.src=data.meta.cover_url;cover.alt="Couverture TikTok";
+        cover.style.cssText="display:block;width:100%;max-width:220px;height:auto;border-radius:12px;margin:8px 0";
+        media.appendChild(cover);
+      }
+      result.appendChild(media);
+      result.appendChild(el("p","hint","Diagnostic temporaire : aucune vidéo ni aucun audio n’est téléchargé ou enregistré. Les liens ne sont pas affichés."));
     }).catch(function(err){
       result.textContent="Impossible d’analyser ce lien : "+(err&&err.message?err.message:"erreur inconnue");
     }).then(function(){analyse.disabled=false;});
@@ -1239,7 +1255,7 @@ function importTikTokRecipe(url){
     var caption=String(meta.title||"").trim();
 
     if(!caption){
-      throw new Error("Légende TikTok inaccessible");
+      return {meta:meta,recipe:{name:"",ingredients:[],steps:[],servings:null}};
     }
 
     var prompt=
@@ -1250,7 +1266,7 @@ function importTikTokRecipe(url){
       "Réponds uniquement en JSON valide avec les clés : "+
       "name (texte), ingredients (tableau de textes), "+
       "steps (tableau de textes), servings (nombre ou null). "+
-      "Ne transforme pas un simple titre en recette.\n\n"+
+      "Ne transforme pas un simple titre en recette.\\n\\n"+
       "Légende TikTok : "+caption;
 
     return aiStream(prompt,null,[]).then(function(answer){
