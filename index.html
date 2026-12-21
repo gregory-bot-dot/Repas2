@@ -1322,7 +1322,7 @@ function isLikelyRecipeTranscript(text){
 }
 
 function parseTikTokRecipeSource(source){
-  var caption=String(source.meta.title||"").trim();
+  var caption=String(source.meta.caption||source.meta.title||"").trim();
   var transcript=String(source.transcription||"").trim();
   var transcriptionRelevant=isLikelyRecipeTranscript(transcript);
   var transcriptForPrompt=transcriptionRelevant?transcript:"";
