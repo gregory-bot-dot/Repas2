@@ -1140,21 +1140,151 @@ function saveDraft(){
   document.getElementById(id).addEventListener("input",saveDraft);
 });
 document.addEventListener("visibilitychange",saveDraft);
+
+function parseTikTokAI(text){
+  var clean=String(text||"")
+    .replace(/^\x60{3}(?:json)?\s*/i,"")
+    .replace(/\s*\x60{3}$/,"")
+    .trim();
+
+  var start=clean.indexOf("{");
+  var end=clean.lastIndexOf("}");
+
+  if(start<0||end<=start){
+    throw new Error("Réponse recette illisible");
+  }
+
+  return JSON.parse(clean.slice(start,end+1));
+}
+
+function importTikTokRecipe(url){
+  var endpoint="https://www.tiktok.com/oembed?url="
+    +encodeURIComponent(url);
+
+  return fetchPage(endpoint,0).then(function(raw){
+    var meta=JSON.parse(raw);
+    var caption=String(meta.title||"").trim();
+
+    if(!caption){
+      throw new Error("Légende TikTok inaccessible");
+    }
+
+    var prompt=
+      "Tu es un assistant spécialisé dans l'extraction de recettes. "+
+      "Analyse uniquement la légende TikTok suivante. "+
+      "N'invente aucun ingrédient, aucune quantité et aucune étape. "+
+      "Si une information est absente, laisse le champ vide. "+
+      "Réponds uniquement en JSON valide avec les clés : "+
+      "name (texte), ingredients (tableau de textes), "+
+      "steps (tableau de textes), servings (nombre ou null). "+
+      "Ne transforme pas un simple titre en recette.\n\n"+
+      "Légende TikTok : "+caption;
+
+    return aiStream(prompt,null,[]).then(function(answer){
+      return {
+        meta:meta,
+        recipe:parseTikTokAI(answer)
+      };
+    });
+  });
+}
+
 document.getElementById("f-import").addEventListener("click",function(){
+
   var u=document.getElementById("f-url").value.trim();
-  if(!/^https?:\/\//.test(u)){toast("Colle d’abord le lien d’une recette");return;}
+
+  if(!/^https?:\/\//.test(u)){
+    toast("Colle d’abord le lien d’une recette");
+    return;
+  }
+
   toast("Import en cours…");
+
+  if(/(^|\.)tiktok\.com\//i.test(u)){
+
+    importTikTokRecipe(u).then(function(result){
+
+      var r=result.recipe;
+      var n=document.getElementById("f-name");
+
+      if(!n.value.trim()){
+        n.value=String(
+          r.name||result.meta.title||"Recette TikTok"
+        ).slice(0,120);
+      }
+
+      if(Array.isArray(r.ingredients)&&r.ingredients.length){
+        document.getElementById("f-ing").value=
+          r.ingredients.join("\n");
+      }
+
+      if(Array.isArray(r.steps)&&r.steps.length){
+        document.getElementById("f-steps").value=
+          r.steps.join("\n");
+      }
+
+      var servings=parseInt(r.servings,10);
+
+      if(servings>0){
+        document.getElementById("f-base").value=servings;
+      }
+
+      saveDraft();
+
+      if(Array.isArray(r.ingredients)&&r.ingredients.length){
+        toast("Informations TikTok importées — vérifie la recette");
+      }else{
+        toast("Légende récupérée, mais pas d’ingrédients identifiés. Ajoute des captures d’écran.");
+      }
+
+    }).catch(function(err){
+
+      console.warn("Import TikTok :",err);
+
+      toast("TikTok ne donne pas assez d’informations. Ajoute des captures d’écran.");
+
+    });
+
+    return;
+  }
+
+  // Import classique : Marmiton et autres sites compatibles
+
   fetchPage(u,0).then(function(h){
-    var r=parseRecipe(h);if(!r||!r.ing||!r.ing.length)throw 0;
-    var n=document.getElementById("f-name");if(!n.value.trim()&&r.name)n.value=decode(r.name);
-    document.getElementById("f-ing").value=r.ing.map(decode).join("\n");
-    var y=parseInt(String(Array.isArray(r.yld)?r.yld[0]:r.yld).replace(/\D+/g," ").trim(),10);
-    if(y>0)document.getElementById("f-base").value=y;
+
+    var r=parseRecipe(h);
+
+    if(!r||!r.ing||!r.ing.length)throw 0;
+
+    var n=document.getElementById("f-name");
+
+    if(!n.value.trim()&&r.name){
+      n.value=decode(r.name);
+    }
+
+    document.getElementById("f-ing").value=
+      r.ing.map(decode).join("\n");
+
+    var y=parseInt(
+      String(Array.isArray(r.yld)?r.yld[0]:r.yld)
+        .replace(/\D+/g," ").trim(),
+      10
+    );
+
+    if(y>0){
+      document.getElementById("f-base").value=y;
+    }
+
     saveDraft();
+
     toast("Ingrédients importés");
+
   }).catch(function(){
+
     toast("Import impossible — colle les ingrédients à la main");
+
     document.getElementById("f-ing").focus();
+
   });
 });
 document.getElementById("f-paste").addEventListener("click",async function(){
