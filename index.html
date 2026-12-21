@@ -1236,21 +1236,32 @@ function parseTikTokAI(text){
   return JSON.parse(clean.slice(start,end+1));
 }
 
+function fetchTikTokMetadata(token,url,attempt){
+  return fetch(AI_PROXY+"/tiktok/oembed",{
+    method:"POST",
+    headers:{
+      "Content-Type":"application/json",
+      "Authorization":"Bearer "+token
+    },
+    body:JSON.stringify({url:url})
+  }).then(function(response){
+    return response.json().then(function(data){
+      if(!response.ok){
+        var message=String(data.error||"Récupération TikTok impossible.");
+        if(attempt===0&&/Free Api Limit:\s*1 request\/second/i.test(message)){
+          return new Promise(function(resolve){setTimeout(resolve,1500);})
+            .then(function(){return fetchTikTokMetadata(token,url,1);});
+        }
+        throw new Error(message);
+      }
+      return data;
+    });
+  });
+}
+
 function importTikTokRecipe(url){
   return getAiToken().then(function(token){
-    return fetch(AI_PROXY+"/tiktok/oembed",{
-      method:"POST",
-      headers:{
-        "Content-Type":"application/json",
-        "Authorization":"Bearer "+token
-      },
-      body:JSON.stringify({url:url})
-    });
-  }).then(function(response){
-    if(!response.ok)return response.json().then(function(data){
-      throw new Error(data.error||"Récupération TikTok impossible.");
-    });
-    return response.json();
+    return fetchTikTokMetadata(token,url,0);
   }).then(function(meta){
     var caption=String(meta.title||"").trim();
 
