@@ -1105,6 +1105,12 @@ function openTikTokImport(){
       result.appendChild(el("h2","aisle","Étapes"));
       if(r.steps&&r.steps.length)r.steps.forEach(function(x,i){result.appendChild(el("p","",String(i+1)+". "+x));});
       else result.appendChild(el("p","hint","Aucune étape identifiable dans la légende."));
+      result.appendChild(el("h2","aisle","Transcription audio"));
+      if(data.transcription){
+        result.appendChild(el("p","",data.transcription));
+      }else{
+        result.appendChild(el("p","hint",data.transcriptionError||"Aucune transcription disponible."));
+      }
       result.appendChild(el("h2","aisle","Diagnostic des médias"));
       var media=el("div","hint");
       function mediaStatus(label,value){
@@ -1121,7 +1127,7 @@ function openTikTokImport(){
         media.appendChild(cover);
       }
       result.appendChild(media);
-      result.appendChild(el("p","hint","Diagnostic temporaire : aucune vidéo ni aucun audio n’est téléchargé ou enregistré. Les liens ne sont pas affichés."));
+      result.appendChild(el("p","hint","L’audio est traité temporairement pour la transcription. Aucun fichier audio ou vidéo n’est enregistré dans Repas2."));
     }).catch(function(err){
       result.textContent="Impossible d’analyser ce lien : "+(err&&err.message?err.message:"erreur inconnue");
     }).then(function(){analyse.disabled=false;});
@@ -1305,24 +1311,54 @@ function importTikTokRecipe(url){
   }).then(function(meta){
     var caption=String(meta.title||"").trim();
 
-    if(!caption){
-      return {meta:meta,recipe:{name:"",ingredients:[],steps:[],servings:null}};
+    return fetch(AI_PROXY+"/tiktok/transcribe",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "Authorization":"Bearer "+token
+      },
+      body:JSON.stringify({url:url})
+    }).then(function(response){
+      return response.json().catch(function(){return {};}).then(function(data){
+        if(!response.ok){
+          return {meta:meta,transcription:"",transcriptionError:String(data.error||"Transcription audio indisponible.")};
+        }
+        return {meta:meta,transcription:String(data.text||"").trim(),transcriptionError:""};
+      });
+    }).catch(function(){
+      return {meta:meta,transcription:"",transcriptionError:"Transcription audio momentanément indisponible."};
+    });
+  }).then(function(source){
+    var caption=String(source.meta.title||"").trim();
+    var transcript=String(source.transcription||"").trim();
+
+    if(!caption&&!transcript){
+      return {
+        meta:source.meta,
+        transcription:"",
+        transcriptionError:source.transcriptionError,
+        recipe:{name:"",ingredients:[],steps:[],servings:null}
+      };
     }
 
     var prompt=
-      "Tu es un assistant spécialisé dans l'extraction de recettes. "+
-      "Analyse uniquement la légende TikTok suivante. "+
-      "N'invente aucun ingrédient, aucune quantité et aucune étape. "+
-      "Si une information est absente, laisse le champ vide. "+
+      "Tu es un assistant spécialisé dans l'extraction fidèle de recettes. "+
+      "Analyse ensemble la légende TikTok et la transcription de son audio. "+
+      "Utilise les informations des deux sources et regroupe les doublons. "+
+      "N'invente aucun ingrédient, aucune quantité, aucune durée et aucune étape. "+
+      "Si une information est absente ou incertaine, laisse-la vide ou indique qu'elle est à confirmer. "+
       "Réponds uniquement en JSON valide avec les clés : "+
       "name (texte), ingredients (tableau de textes), "+
       "steps (tableau de textes), servings (nombre ou null). "+
       "Ne transforme pas un simple titre en recette.\\n\\n"+
-      "Légende TikTok : "+caption;
+      "Légende TikTok : "+(caption||"(aucune légende exploitable)")+"\\n\\n"+
+      "Transcription audio : "+(transcript||"(aucune transcription disponible)");
 
     return aiStream(prompt,null,[]).then(function(answer){
       return {
-        meta:meta,
+        meta:source.meta,
+        transcription:transcript,
+        transcriptionError:source.transcriptionError,
         recipe:parseTikTokAI(answer)
       };
     });
