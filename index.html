@@ -1028,6 +1028,63 @@ function openFavs(){
   aiS.view="fav";aiS.inDetail=false;aiS.ctx="ideas";
   aiShow();aiRender();
 }
+function openTikTokImport(){
+  var old=document.getElementById("video-import");
+  if(old)old.remove();
+
+  var modal=el("div","");
+  modal.id="video-import";
+  modal.style.cssText="position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.62);display:flex;align-items:flex-end;justify-content:center;padding:12px";
+  var panel=el("section","card");
+  panel.style.cssText="width:100%;max-width:560px;max-height:88dvh;overflow:auto;margin:0;padding:18px;background:var(--sheet)";
+  var head=el("h3","","🎬 Importer une vidéo");
+  panel.appendChild(head);
+  panel.appendChild(el("p","hint","Colle un lien TikTok. L’import crée un aperçu à vérifier : rien n’est ajouté automatiquement à ta semaine."));
+  var input=document.createElement("input");
+  input.type="url";input.inputMode="url";input.placeholder="https://www.tiktok.com/…";input.autocomplete="off";
+  panel.appendChild(input);
+  var actions=el("div","bar");actions.style.marginTop="10px";
+  var paste=el("button","btn","Coller le lien");paste.type="button";
+  paste.addEventListener("click",function(){
+    if(!navigator.clipboard||!navigator.clipboard.readText){toast("Colle le lien directement dans le champ");return;}
+    navigator.clipboard.readText().then(function(v){input.value=v;}).catch(function(){toast("Colle le lien directement dans le champ");});
+  });
+  var analyse=el("button","btn main","Analyser");analyse.type="button";
+  actions.appendChild(paste);actions.appendChild(analyse);panel.appendChild(actions);
+  var result=el("div","");
+  result.style.marginTop="12px";
+  panel.appendChild(result);
+  var close=el("button","btn ghost","Fermer");close.type="button";close.style.width="100%";close.style.marginTop="10px";
+  close.addEventListener("click",function(){modal.remove();});
+  panel.appendChild(close);
+  modal.appendChild(panel);document.body.appendChild(modal);
+  modal.addEventListener("click",function(e){if(e.target===modal)modal.remove();});
+
+  analyse.addEventListener("click",function(){
+    var url=input.value.trim();
+    if(!/^https?:\/\/(www\.)?(vm\.)?tiktok\.com\//i.test(url)){
+      result.textContent="Colle un lien TikTok valide.";
+      return;
+    }
+    analyse.disabled=true;result.textContent="Analyse de la légende TikTok en cours…";
+    importTikTokRecipe(url).then(function(data){
+      var r=data.recipe||{};
+      result.replaceChildren();
+      result.appendChild(el("h3","","Aperçu de la recette"));
+      result.appendChild(el("p","",r.name||data.meta.title||"Recette à compléter"));
+      result.appendChild(el("h2","aisle","Ingrédients"));
+      if(r.ingredients&&r.ingredients.length)r.ingredients.forEach(function(x){result.appendChild(el("p","",x));});
+      else result.appendChild(el("p","hint","Aucun ingrédient identifiable dans la légende."));
+      result.appendChild(el("h2","aisle","Étapes"));
+      if(r.steps&&r.steps.length)r.steps.forEach(function(x,i){result.appendChild(el("p","",String(i+1)+". "+x));});
+      else result.appendChild(el("p","hint","Aucune étape identifiable dans la légende."));
+      result.appendChild(el("p","hint","Pour l’instant, l’analyse utilise la légende TikTok uniquement. L’analyse des images et de la voix sera ajoutée ensuite."));
+    }).catch(function(err){
+      result.textContent="Impossible d’analyser ce lien : "+(err&&err.message?err.message:"erreur inconnue");
+    }).then(function(){analyse.disabled=false;});
+  });
+}
+
 function renderHome(){
   view.replaceChildren();
   view.appendChild(daySection(todayIdx()));
@@ -1041,6 +1098,9 @@ function renderHome(){
   duo2.appendChild(mini("🎲","Surprends-moi","Idées au hasard",function(){aiOpen("ideas","",true);}));
   duo2.appendChild(mini("★",state.favs.length+" favori"+(state.favs.length>1?"s":""),state.favs.length?"Mes recettes enregistrées":"Aucune recette encore",openFavs));
   view.appendChild(duo2);
+  var importCard=el("div","duo");
+  importCard.appendChild(mini("🎬","Importer une vidéo","TikTok · créer un aperçu de recette",openTikTokImport));
+  view.appendChild(importCard);
 
   var card=el("section","card");
   var h=el("h3","");h.appendChild(el("span","","Mon profil gourmand"));
