@@ -1108,13 +1108,13 @@ function openTikTokImport(){
       result.appendChild(el("h2","aisle","Diagnostic des médias"));
       var media=el("div","hint");
       function mediaStatus(label,value){
-        var line=el("p","",label+": "+(typeof value==="string"&&/^https?:\\/\\//i.test(value)?"Disponible":"Non disponible"));
+        var line=el("p","",label+": "+(typeof value==="string"&&/^https?:\/\//i.test(value)?"Disponible":"Non disponible"));
         media.appendChild(line);
       }
       mediaStatus("Vidéo",data.meta.video_url);
       mediaStatus("Audio",data.meta.audio_url);
       mediaStatus("Image de couverture",data.meta.cover_url);
-      if(typeof data.meta.cover_url==="string"&&/^https?:\\/\\//i.test(data.meta.cover_url)){
+      if(typeof data.meta.cover_url==="string"&&/^https?:\/\//i.test(data.meta.cover_url)){
         var cover=document.createElement("img");
         cover.src=data.meta.cover_url;cover.alt="Couverture TikTok";
         cover.style.cssText="display:block;width:100%;max-width:220px;height:auto;border-radius:12px;margin:8px 0";
