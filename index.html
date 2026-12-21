@@ -1307,26 +1307,24 @@ function importTikTokRecipe(url){
   return getAiToken().then(function(token){
     return wait(1200).then(function(){
       return requestTikTokMeta(token,0);
-    });
-  }).then(function(meta){
-    var caption=String(meta.title||"").trim();
-
-    return fetch(AI_PROXY+"/tiktok/transcribe",{
-      method:"POST",
-      headers:{
-        "Content-Type":"application/json",
-        "Authorization":"Bearer "+token
-      },
-      body:JSON.stringify({url:url})
-    }).then(function(response){
-      return response.json().catch(function(){return {};}).then(function(data){
-        if(!response.ok){
-          return {meta:meta,transcription:"",transcriptionError:String(data.error||"Transcription audio indisponible.")};
-        }
-        return {meta:meta,transcription:String(data.text||"").trim(),transcriptionError:""};
+    }).then(function(meta){
+      return fetch(AI_PROXY+"/tiktok/transcribe",{
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "Authorization":"Bearer "+token
+        },
+        body:JSON.stringify({url:url})
+      }).then(function(response){
+        return response.json().catch(function(){return {};}).then(function(data){
+          if(!response.ok){
+            return {meta:meta,transcription:"",transcriptionError:String(data.error||"Transcription audio indisponible.")};
+          }
+          return {meta:meta,transcription:String(data.text||"").trim(),transcriptionError:""};
+        });
+      }).catch(function(){
+        return {meta:meta,transcription:"",transcriptionError:"Transcription audio momentanément indisponible."};
       });
-    }).catch(function(){
-      return {meta:meta,transcription:"",transcriptionError:"Transcription audio momentanément indisponible."};
     });
   }).then(function(source){
     var caption=String(source.meta.title||"").trim();
