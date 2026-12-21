@@ -241,6 +241,33 @@ textarea{min-height:130px;resize:vertical}
 
 <div id="toast" role="status"></div>
 
+<script>
+(function(){
+  function showDiagnostic(message){
+    var box=document.getElementById("repas2-diagnostic");
+    if(!box){
+      box=document.createElement("pre");
+      box.id="repas2-diagnostic";
+      box.style.cssText="position:fixed;inset:12px;z-index:99999;overflow:auto;white-space:pre-wrap;background:#fff;color:#8b0000;border:3px solid #8b0000;border-radius:12px;padding:16px;font:14px/1.5 monospace";
+      document.body.appendChild(box);
+    }
+    box.textContent="DIAGNOSTIC REPAS2\n\n"+String(message||"Erreur inconnue");
+  }
+  window.addEventListener("error",function(e){
+    showDiagnostic((e.message||"Erreur de chargement")+"\n"+(e.filename||"")+"\nLigne : "+(e.lineno||"?")+ " · Colonne : "+(e.colno||"?"));
+  });
+  window.addEventListener("unhandledrejection",function(e){
+    var reason=e.reason;
+    showDiagnostic("Promesse rejetée : "+(reason&&reason.stack||reason&&reason.message||reason));
+  });
+  window.addEventListener("DOMContentLoaded",function(){
+    ["firebase-app-compat.js","firebase-auth-compat.js","firebase-database-compat.js"].forEach(function(name){
+      var script=[].slice.call(document.scripts).find(function(s){return s.src&&s.src.indexOf(name)!==-1;});
+      if(script)script.addEventListener("error",function(){showDiagnostic("Impossible de charger le script externe : "+name);});
+    });
+  });
+})();
+</script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
