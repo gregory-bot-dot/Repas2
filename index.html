@@ -1070,6 +1070,14 @@ function renderTikTokPreview(result,data){
       result.appendChild(el("h2","aisle","Transcription audio"));
       if(data.transcription){
         result.appendChild(el("p","",data.transcription));
+        if(Array.isArray(data.transcriptionSegments)&&data.transcriptionSegments.length){
+          var timed=el("div","hint");
+          data.transcriptionSegments.forEach(function(segment){
+            var stamp=function(value){var n=Math.max(0,Math.floor(Number(value)||0));return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");};
+            timed.appendChild(el("p","",stamp(segment.start)+"–"+stamp(segment.end)+" "+segment.text));
+          });
+          result.appendChild(timed);
+        }
         if(data.transcriptionRelevant===false){
           result.appendChild(el("p","hint","Cette transcription semble contenir de la musique ou des sous-titres parasites. Elle a été écartée de l’analyse de la recette."));
         }
@@ -1340,6 +1348,7 @@ function parseTikTokRecipeSource(source){
     return Promise.resolve({
       meta:source.meta,
       transcription:"",
+      transcriptionSegments:source.transcriptionSegments||[],
       transcriptionError:source.transcriptionError,
       recipe:{name:"",ingredients:[],steps:[],servings:null}
     });
@@ -1365,6 +1374,7 @@ function parseTikTokRecipeSource(source){
     return {
       meta:source.meta,
       transcription:transcript,
+      transcriptionSegments:source.transcriptionSegments||[],
       transcriptionRelevant:transcriptionRelevant,
       transcriptionError:source.transcriptionError,
       recipe:parseTikTokAI(answer)
@@ -1385,10 +1395,11 @@ function importTikTokRecipe(url){
       return response.json().catch(function(){return {};}).then(function(data){
         var meta=data.meta||null;
         var transcript=String(data.text||"").trim();
+        var transcriptSegments=Array.isArray(data.segments)?data.segments:[];
         var transcriptionError=response.ok?"":String(data.error||"Transcription audio indisponible.");
 
         if(meta){
-          return {meta:meta,transcription:transcript,transcriptionError:transcriptionError};
+          return {meta:meta,transcription:transcript,transcriptionSegments:transcriptSegments,transcriptionError:transcriptionError};
         }
 
         return fetch(AI_PROXY+"/tiktok/oembed",{
@@ -1404,6 +1415,7 @@ function importTikTokRecipe(url){
             return {
               meta:metaData,
               transcription:transcript,
+              transcriptionSegments:transcriptSegments,
               transcriptionError:transcriptionError
             };
           });
