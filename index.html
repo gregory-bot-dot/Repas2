@@ -1092,6 +1092,11 @@ function renderTikTokPreview(result,data){
         media.appendChild(cover);
       }
       result.appendChild(media);
+      if(Array.isArray(data.meta.tikwm_fields)){
+        result.appendChild(el("h2","aisle","Diagnostic temporaire TikWM"));
+        result.appendChild(el("p","hint","Champs reçus : "+(data.meta.tikwm_fields.join(", ")||"aucun")));
+        result.appendChild(el("p","hint","Champs texte exploitables : "+(Array.isArray(data.meta.caption_fields)?data.meta.caption_fields.join(", "):"non transmis")));
+      }
       result.appendChild(el("p","hint","L’audio est traité temporairement pour la transcription. Aucun fichier audio ou vidéo n’est enregistré dans Repas2."));
       var recipeName=String(r.name||data.meta.title||"Recette TikTok").trim();
       var draft={nom:recipeName,cat:catOfName(recipeName),personnes:Math.max(1,parseInt(r.servings,10)||state.people||2),ing:Array.isArray(r.ingredients)?r.ingredients.slice():[],steps:Array.isArray(r.steps)?r.steps.slice():[]};
