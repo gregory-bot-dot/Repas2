@@ -1095,7 +1095,11 @@ function renderTikTokPreview(result,data){
       if(Array.isArray(data.meta.tikwm_fields)){
         result.appendChild(el("h2","aisle","Diagnostic temporaire TikWM"));
         result.appendChild(el("p","hint","Champs reçus : "+(data.meta.tikwm_fields.join(", ")||"aucun")));
-        result.appendChild(el("p","hint","Champs texte exploitables : "+(Array.isArray(data.meta.caption_fields)?data.meta.caption_fields.join(", "):"non transmis")));
+        result.appendChild(el("p","hint","Champs texte exploitables : "+(Array.isArray(data.meta.caption_fields)&&data.meta.caption_fields.length?data.meta.caption_fields.join(", "):"aucun")));
+        var fieldLengths=data.meta.caption_field_lengths||{};
+        var textKeys=["title","content_desc","desc","description","caption","text"];
+        result.appendChild(el("p","hint","Détail des champs : "+textKeys.map(function(key){return key+" : "+(fieldLengths[key]?(fieldLengths[key]+" caractères"):"vide");}).join(" · ")));
+        result.appendChild(el("p","hint","Étapes : "+((r.steps&&r.steps.length)?"consignes trouvées":"aucune consigne exploitable dans les sources ; aucune étape inventée")));
       }
       result.appendChild(el("p","hint","L’audio est traité temporairement pour la transcription. Aucun fichier audio ou vidéo n’est enregistré dans Repas2."));
       var recipeName=String(r.name||data.meta.title||"Recette TikTok").trim();
