@@ -1382,7 +1382,14 @@ function parseTikTokRecipeSource(source){
   });
 }
 
+var tiktokImportInProgress=false;
+
 function importTikTokRecipe(url){
+  if(tiktokImportInProgress){
+    return Promise.reject(new Error("Un import TikTok est déjà en cours."));
+  }
+  tiktokImportInProgress=true;
+
   return getAiToken().then(function(token){
     return fetch(AI_PROXY+"/tiktok/transcribe",{
       method:"POST",
@@ -1400,6 +1407,10 @@ function importTikTokRecipe(url){
 
         if(meta){
           return {meta:meta,transcription:transcript,transcriptionSegments:transcriptSegments,transcriptionError:transcriptionError};
+        }
+
+        if(/quota journalier gratuit de tikwm est épuisé|free api limit/i.test(String(data.error||""))){
+          throw new Error(String(data.error));
         }
 
         return fetch(AI_PROXY+"/tiktok/oembed",{
@@ -1427,6 +1438,8 @@ function importTikTokRecipe(url){
       err.tiktokSource=source;
       throw err;
     });
+  }).finally(function(){
+    tiktokImportInProgress=false;
   });
 }
 
