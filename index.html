@@ -1383,64 +1383,55 @@ function parseTikTokRecipeSource(source){
 }
 
 var tiktokImportInProgress=false;
+var tiktokRecipeCache=new Map();
+
+function tiktokRequest(path,url,token,timeout){
+  var ctl=new AbortController();
+  var timer=setTimeout(function(){ctl.abort();},timeout);
+  return fetch(AI_PROXY+path,{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
+    body:JSON.stringify({url:url}),
+    signal:ctl.signal
+  }).then(function(response){
+    return response.json().catch(function(){return {};}).then(function(data){
+      return {ok:response.ok,status:response.status,data:data};
+    });
+  }).catch(function(err){
+    if(err.name==="AbortError")throw new Error("Délai TikTok dépassé. Réessaie plus tard.");
+    throw err;
+  }).finally(function(){clearTimeout(timer);});
+}
 
 function importTikTokRecipe(url){
-  if(tiktokImportInProgress){
-    return Promise.reject(new Error("Un import TikTok est déjà en cours."));
-  }
+  if(tiktokImportInProgress)return Promise.reject(new Error("Un import TikTok est déjà en cours."));
+  var key;
+  try{
+    var parsed=new URL(url);
+    if(!/^https?:$/.test(parsed.protocol)||!(parsed.hostname==="tiktok.com"||parsed.hostname.endsWith(".tiktok.com")))throw new Error();
+    key=parsed.origin+parsed.pathname;
+  }catch(e){return Promise.reject(new Error("Lien TikTok invalide."));}
+  var cached=tiktokRecipeCache.get(key);
+  if(cached&&Date.now()-cached.time<600000)return Promise.resolve(cached.value);
   tiktokImportInProgress=true;
-
   return getAiToken().then(function(token){
-    return fetch(AI_PROXY+"/tiktok/transcribe",{
-      method:"POST",
-      headers:{
-        "Content-Type":"application/json",
-        "Authorization":"Bearer "+token
-      },
-      body:JSON.stringify({url:url})
-    }).then(function(response){
-      return response.json().catch(function(){return {};}).then(function(data){
-        var meta=data.meta||null;
-        var transcript=String(data.text||"").trim();
-        var transcriptSegments=Array.isArray(data.segments)?data.segments:[];
-        var transcriptionError=response.ok?"":String(data.error||"Transcription audio indisponible.");
-
-        if(meta){
-          return {meta:meta,transcription:transcript,transcriptionSegments:transcriptSegments,transcriptionError:transcriptionError};
-        }
-
-        if(/quota journalier gratuit de tikwm est épuisé|free api limit/i.test(String(data.error||""))){
-          throw new Error(String(data.error));
-        }
-
-        return fetch(AI_PROXY+"/tiktok/oembed",{
-          method:"POST",
-          headers:{
-            "Content-Type":"application/json",
-            "Authorization":"Bearer "+token
-          },
-          body:JSON.stringify({url:url})
-        }).then(function(metaResponse){
-          return metaResponse.json().catch(function(){return {};}).then(function(metaData){
-            if(!metaResponse.ok)throw new Error(String(metaData.error||data.error||"Récupération TikTok impossible."));
-            return {
-              meta:metaData,
-              transcription:transcript,
-              transcriptionSegments:transcriptSegments,
-              transcriptionError:transcriptionError
-            };
-          });
-        });
-      });
+    return tiktokRequest("/tiktok/oembed",url,token,20000).then(function(response){
+      var data=response.data;
+      if(!response.ok)throw new Error(String(data.error||("Récupération TikTok impossible (HTTP "+response.status+").")));
+      return {meta:data,transcription:"",transcriptionSegments:[],transcriptionError:"Audio non demandé : import depuis la légende."};
     });
   }).then(function(source){
     return parseTikTokRecipeSource(source).catch(function(err){
       err.tiktokSource=source;
       throw err;
     });
-  }).finally(function(){
-    tiktokImportInProgress=false;
-  });
+  }).then(function(result){
+    if(result.recipe&&(result.recipe.ingredients.length||result.recipe.steps.length)){
+      if(tiktokRecipeCache.size>=30)tiktokRecipeCache.delete(tiktokRecipeCache.keys().next().value);
+      tiktokRecipeCache.set(key,{time:Date.now(),value:result});
+    }
+    return result;
+  }).finally(function(){tiktokImportInProgress=false;});
 }
 
 document.getElementById("f-import").addEventListener("click",function(){
