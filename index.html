@@ -351,6 +351,7 @@ var db=firebase.database();
 var auth=firebase.auth();
 var familyCode=localStorage.getItem(FAMILY_KEY)||null;
 var syncReady=false,applyingRemote=false,authReady=false;
+var syncRef=null,syncGeneration=0;
 
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}
@@ -375,11 +376,16 @@ function startSync(code){
   }
   code=String(code||"").trim().toUpperCase();
   if(!code){toast("Code invalide");return;}
+  if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){toast("Code familial invalide");return;}
+  if(syncRef)syncRef.off();
+  var generation=++syncGeneration;
   familyCode=code;
   localStorage.setItem(FAMILY_KEY,code);
-  syncReady=true;
-  db.ref("families/"+code+"/data").off();
-  db.ref("families/"+code+"/data").on("value",function(snap){
+  syncReady=false;
+  syncRef=db.ref("families/"+code+"/data");
+  syncRef.on("value",function(snap){
+    if(generation!==syncGeneration)return;
+    syncReady=true;
     var remote=snap.val();
     if(!remote){
       db.ref("families/"+code+"/data").set(state).then(function(){toast("Espace créé · code "+code);})
@@ -394,12 +400,16 @@ function startSync(code){
     applyingRemote=false;
     render();
   },function(err){
+    if(generation!==syncGeneration)return;
+    syncReady=false;
     console.warn("Sync listen error",err);
     toast("Impossible de synchroniser : "+(err.message||err.code||""));
   });
 }
 function leaveFamily(){
-  if(familyCode)db.ref("families/"+familyCode+"/data").off();
+  ++syncGeneration;
+  if(syncRef)syncRef.off();
+  syncRef=null;
   familyCode=null;
   localStorage.removeItem(FAMILY_KEY);
   syncReady=false;
