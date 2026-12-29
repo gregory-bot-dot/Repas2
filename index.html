@@ -1488,14 +1488,14 @@ document.getElementById("f-import").addEventListener("click",function(){
       if(Array.isArray(r.ingredients)&&r.ingredients.length){
         toast("Informations TikTok importées — vérifie la recette");
       }else{
-        toast("Légende récupérée, mais pas d’ingrédients identifiés. Ajoute des captures d’écran.");
+        toast("Légende récupérée, mais aucun ingrédient identifié. Recette à compléter.");
       }
 
     }).catch(function(err){
 
       console.warn("Import TikTok :",err);
 
-      toast("TikTok ne donne pas assez d’informations. Ajoute des captures d’écran.");
+      toast("Import TikTok impossible : "+(err.message||"informations insuffisantes")+"");
 
     });
 
@@ -2283,9 +2283,7 @@ function checkSharedTarget(){
 
 /* PWA léger */
 if("serviceWorker" in navigator){
-  var sw="self.addEventListener('install',e=>{self.skipWaiting()});self.addEventListener('activate',e=>{e.waitUntil(clients.claim())});self.addEventListener('fetch',e=>{e.respondWith(caches.open('menu-v2').then(c=>c.match(e.request).then(r=>r||fetch(e.request).then(res=>{if(e.request.method==='GET'&&res.ok)c.put(e.request,res.clone());return res}).catch(()=>caches.match('./'))))})";
-  var blob=new Blob([sw],{type:"text/javascript"});
-  navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(function(){});
+  navigator.serviceWorker.register("./sw.js").catch(function(err){console.warn("Service Worker Repas2 :",err);});
 }
 
 /* --- Restauration du brouillon au lancement --- */
