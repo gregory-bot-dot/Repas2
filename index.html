@@ -1067,6 +1067,10 @@ function renderTikTokPreview(result,data){
       result.appendChild(el("h2","aisle","Étapes"));
       if(r.steps&&r.steps.length)r.steps.forEach(function(x,i){result.appendChild(el("p","",String(i+1)+". "+x));});
       else result.appendChild(el("p","hint","Aucune étape identifiable dans la légende."));
+      if(data.analysisError)result.appendChild(el("p","hint","Analyse IA indisponible : "+data.analysisError));
+      var caption=String(data.meta.caption||data.meta.title||"").trim();
+      if(caption){var details=document.createElement("details");details.appendChild(el("summary","","Légende originale"));var raw=el("p","",caption);raw.style.whiteSpace="pre-wrap";details.appendChild(raw);result.appendChild(details);}
+      if(data.analysisError&&data.source){var retry=el("button","btn","Relancer uniquement l’analyse IA");retry.type="button";result.appendChild(retry);retry.addEventListener("click",function(){retry.disabled=true;parseTikTokRecipeSource(data.source).then(function(next){renderTikTokPreview(result,next);}).catch(function(err){data.analysisError=err.message||"Erreur inconnue";renderTikTokPreview(result,data);});});}
       result.appendChild(el("h2","aisle","Transcription audio"));
       if(data.transcription){
         result.appendChild(el("p","",data.transcription));
@@ -1329,7 +1333,10 @@ function parseTikTokAI(text){
     throw new Error("Réponse recette illisible");
   }
 
-  return JSON.parse(clean.slice(start,end+1));
+  var recipe=JSON.parse(clean.slice(start,end+1));
+  if(!recipe||typeof recipe!=="object"||Array.isArray(recipe))throw new Error("Réponse recette invalide");
+  function lines(value){return Array.isArray(value)?value.filter(function(x){return typeof x==="string"&&x.trim();}).map(function(x){return x.trim();}):[];}
+  return {name:typeof recipe.name==="string"?recipe.name.trim():"",ingredients:lines(recipe.ingredients),steps:lines(recipe.steps),servings:Number.isInteger(recipe.servings)&&recipe.servings>0?recipe.servings:null};
 }
 
 function isLikelyRecipeTranscript(text){
@@ -1422,8 +1429,7 @@ function importTikTokRecipe(url){
     });
   }).then(function(source){
     return parseTikTokRecipeSource(source).catch(function(err){
-      err.tiktokSource=source;
-      throw err;
+      return {meta:source.meta,transcription:source.transcription,transcriptionSegments:source.transcriptionSegments,transcriptionError:source.transcriptionError,analysisError:err.message||"Erreur inconnue",source:source,recipe:{name:String(source.meta.title||"Recette TikTok").slice(0,120),ingredients:[],steps:[],servings:null}};
     });
   }).then(function(result){
     if(result.recipe&&(result.recipe.ingredients.length||result.recipe.steps.length)){
