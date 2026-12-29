@@ -1070,7 +1070,7 @@ function renderTikTokPreview(result,data){
       if(data.analysisError)result.appendChild(el("p","hint","Analyse IA indisponible : "+data.analysisError));
       var caption=String(data.meta.caption||data.meta.title||"").trim();
       if(caption){var details=document.createElement("details");details.appendChild(el("summary","","Légende originale"));var raw=el("p","",caption);raw.style.whiteSpace="pre-wrap";details.appendChild(raw);result.appendChild(details);}
-      if(data.analysisError&&data.source){var retry=el("button","btn","Relancer uniquement l’analyse IA");retry.type="button";result.appendChild(retry);retry.addEventListener("click",function(){retry.disabled=true;parseTikTokRecipeSource(data.source).then(function(next){renderTikTokPreview(result,next);}).catch(function(err){data.analysisError=err.message||"Erreur inconnue";renderTikTokPreview(result,data);});});}
+      if(data.analysisError&&data.source){var retry=el("button","btn","Relancer uniquement l’analyse IA");retry.type="button";result.appendChild(retry);retry.addEventListener("click",function(){retry.disabled=true;parseTikTokRecipeSource(data.source).then(function(next){next.videoImportUrl=data.videoImportUrl;renderTikTokPreview(result,next);}).catch(function(err){data.analysisError=err.message||"Erreur inconnue";renderTikTokPreview(result,data);});});}
       result.appendChild(el("h2","aisle","Transcription audio"));
       if(data.transcription){
         result.appendChild(el("p","",data.transcription));
@@ -1087,6 +1087,24 @@ function renderTikTokPreview(result,data){
         }
       }else{
         result.appendChild(el("p","hint",data.transcriptionError||"Aucune transcription disponible."));
+      }
+      if(data.meta.partial)result.appendChild(el("p","hint","Source de secours TikTok : description potentiellement partielle."));
+      if(data.videoImportUrl&&!data.transcription){
+        var audioBtn=el("button","btn","Analyser aussi l’audio (facultatif)");
+        audioBtn.type="button";result.appendChild(audioBtn);
+        var audioStatus=el("p","hint","");result.appendChild(audioStatus);
+        audioBtn.addEventListener("click",function(){
+          if(tiktokImportInProgress){audioStatus.textContent="Un import est déjà en cours.";return;}
+          tiktokImportInProgress=true;audioBtn.disabled=true;audioStatus.textContent="Transcription en cours…";
+          getAiToken().then(function(token){return tiktokRequest("/tiktok/transcribe",data.videoImportUrl,token,60000);}).then(function(response){
+            var payload=response.data;
+            if(!response.ok||!String(payload.text||"").trim())throw new Error(payload.error||"Aucune transcription disponible.");
+            var source={meta:Object.assign({},payload.meta||{},data.meta),transcription:String(payload.text),transcriptionSegments:Array.isArray(payload.segments)?payload.segments:[],transcriptionError:""};
+            return parseTikTokRecipeSource(source);
+          }).then(function(next){
+            next.videoImportUrl=data.videoImportUrl;renderTikTokPreview(result,next);
+          }).catch(function(err){audioStatus.textContent="Audio indisponible : "+(err.message||"Erreur inconnue")+". La recette initiale est conservée.";}).finally(function(){tiktokImportInProgress=false;audioBtn.disabled=false;});
+        });
       }
       result.appendChild(el("h2","aisle","Diagnostic des médias"));
       var media=el("div","hint");
@@ -1176,6 +1194,7 @@ function openTikTokImport(){
     }
     analyse.disabled=true;result.textContent="Analyse de la légende TikTok en cours…";
     importTikTokRecipe(url).then(function(data){
+      data.videoImportUrl=url;
       renderTikTokPreview(result,data);
     }).catch(function(err){
       result.replaceChildren();
