@@ -1065,6 +1065,17 @@ function openFavs(){
   aiS.view="fav";aiS.inDetail=false;aiS.ctx="ideas";
   aiShow();aiRender();
 }
+function keepImportedRecipe(previous,next){
+  var old=previous.recipe||{},fresh=next.recipe||{};
+  // Le descriptif déjà validé reste prioritaire ; le fichier complète les étapes.
+  next.recipe={
+    name:old.name||fresh.name||"",
+    ingredients:Array.isArray(old.ingredients)&&old.ingredients.length?old.ingredients:fresh.ingredients||[],
+    steps:Array.isArray(fresh.steps)&&fresh.steps.length?fresh.steps:old.steps||[],
+    servings:old.servings||fresh.servings||null
+  };
+  return next;
+}
 function renderTikTokPreview(result,data){
 
       var r=data.recipe||{};
@@ -1081,7 +1092,7 @@ function renderTikTokPreview(result,data){
       var caption=String(data.meta.caption||data.meta.title||"").trim();
       if(caption){var details=document.createElement("details");details.appendChild(el("summary","","Légende originale"));var raw=el("p","",caption);raw.style.whiteSpace="pre-wrap";details.appendChild(raw);result.appendChild(details);}
       if(data.meta.subtitles){var subDetails=document.createElement("details");subDetails.appendChild(el("summary","","Sous-titres publics récupérés"));var subRaw=el("p","",String(data.meta.subtitles));subRaw.style.whiteSpace="pre-wrap";subDetails.appendChild(subRaw);result.appendChild(subDetails);}
-      if(data.analysisError&&data.source){var retry=el("button","btn","Relancer uniquement l’analyse IA");retry.type="button";result.appendChild(retry);retry.addEventListener("click",function(){retry.disabled=true;parseTikTokRecipeSource(data.source).then(function(next){next.videoImportUrl=data.videoImportUrl;renderTikTokPreview(result,next);}).catch(function(err){data.analysisError=err.message||"Erreur inconnue";renderTikTokPreview(result,data);});});}
+      if(data.analysisError&&data.source){var retry=el("button","btn","Relancer uniquement l’analyse IA");retry.type="button";result.appendChild(retry);retry.addEventListener("click",function(){retry.disabled=true;parseTikTokRecipeSource(data.source).then(function(next){next.videoImportUrl=data.videoImportUrl;renderTikTokPreview(result,keepImportedRecipe(data,next));}).catch(function(err){data.analysisError=err.message||"Erreur inconnue";renderTikTokPreview(result,data);});});}
       result.appendChild(el("h2","aisle","Transcription audio"));
       if(data.transcription){
         result.appendChild(el("p","",data.transcription));
@@ -1114,8 +1125,51 @@ function renderTikTokPreview(result,data){
             return parseTikTokRecipeSource(source);
           }).then(function(next){
             next.videoImportUrl=data.videoImportUrl;renderTikTokPreview(result,next);
-          }).catch(function(err){audioStatus.textContent="Audio indisponible : "+(err.message||"Erreur inconnue")+". La recette initiale est conservée.";}).finally(function(){tiktokImportInProgress=false;audioBtn.disabled=false;});
+          }).catch(function(err){
+            audioStatus.textContent="Audio indisponible : "+(err.message||"Erreur inconnue").replace(/\.+$/,"")+". La recette initiale est conservée.";
+            if(/HTTP 403/i.test(err.message||""))fileDetails.open=true;
+          }).finally(function(){tiktokImportInProgress=false;audioBtn.disabled=false;});
         });
+        var fileDetails=document.createElement("details");
+        fileDetails.style.marginTop="8px";
+        fileDetails.appendChild(el("summary","","Autre solution : transcrire un fichier de l’iPhone"));
+        fileDetails.appendChild(el("p","hint","Si le lien ne permet pas de récupérer l’audio, choisis un fichier vidéo MP4 ou audio autorisé (max. 25 Mo). Il sera envoyé à Groq pour transcrire la parole, sans être sauvegardé dans Repas2."));
+        var fileInput=document.createElement("input");
+        fileInput.type="file";
+        fileInput.accept="video/mp4,audio/*,.mp4,.m4a,.mp3,.mpeg,.mpga,.flac,.ogg,.wav,.webm";
+        fileInput.setAttribute("aria-label","Choisir une vidéo ou un fichier audio");
+        fileInput.style.width="100%";
+        fileDetails.appendChild(fileInput);
+        var fileBtn=el("button","btn","Transcrire le fichier via Groq");
+        fileBtn.type="button";fileBtn.style.marginTop="8px";fileDetails.appendChild(fileBtn);
+        var fileStatus=el("p","hint","");fileStatus.setAttribute("role","status");fileDetails.appendChild(fileStatus);
+        fileBtn.addEventListener("click",function(){
+          if(tiktokImportInProgress){fileStatus.textContent="Un import est déjà en cours.";return;}
+          var file=fileInput.files&&fileInput.files[0];
+          if(!file){fileStatus.textContent="Choisis d’abord un fichier.";return;}
+          var format=(String(file.name||"").toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||"";
+          if(["mp4","m4a","mp3","mpeg","mpga","flac","ogg","wav","webm"].indexOf(format)<0){
+            fileStatus.textContent="Format non pris en charge. Choisis un MP4, M4A, MP3, WAV, FLAC, OGG ou WebM.";return;
+          }
+          if(!file.size||file.size>25000000){fileStatus.textContent="Le fichier doit contenir au maximum 25 Mo et ne pas être vide.";return;}
+          tiktokImportInProgress=true;fileBtn.disabled=true;fileInput.disabled=true;audioBtn.disabled=true;
+          fileStatus.textContent="Transcription du fichier en cours…";
+          getAiToken().then(function(token){return localRecipeTranscription(file,format,token);}).then(function(payload){
+            var transcript=String(payload.text||"").trim();
+            if(!isLikelyRecipeTranscript(transcript))throw new Error("Aucune explication culinaire fiable détectée.");
+            fileStatus.textContent="Transcription reçue. Analyse de la recette…";
+            var source={meta:data.meta,transcription:transcript,transcriptionSegments:Array.isArray(payload.segments)?payload.segments:[],transcriptionError:""};
+            return parseTikTokRecipeSource(source).catch(function(err){
+              return {meta:source.meta,transcription:source.transcription,transcriptionSegments:source.transcriptionSegments,transcriptionRelevant:true,transcriptionError:"",analysisError:err.message||"Analyse IA indisponible",source:source,recipe:data.recipe};
+            });
+          }).then(function(next){
+            next.videoImportUrl=data.videoImportUrl;
+            renderTikTokPreview(result,keepImportedRecipe(data,next));
+          }).catch(function(err){
+            fileStatus.textContent=(err.message||"Transcription indisponible").replace(/\.+$/,"")+". La recette initiale est conservée.";
+          }).finally(function(){tiktokImportInProgress=false;fileBtn.disabled=false;fileInput.disabled=false;audioBtn.disabled=false;});
+        });
+        result.appendChild(fileDetails);
       }
       result.appendChild(el("h2","aisle","Diagnostic des médias"));
       var media=el("div","hint");
@@ -1439,6 +1493,22 @@ function tiktokRequest(path,url,token,timeout){
     });
   }).catch(function(err){
     if(err.name==="AbortError")throw new Error("Délai TikTok dépassé. Réessaie plus tard.");
+    throw err;
+  }).finally(function(){clearTimeout(timer);});
+}
+
+function localRecipeTranscription(file,format,token){
+  var ctl=new AbortController();
+  var timer=setTimeout(function(){ctl.abort();},90000);
+  return fetch(AI_PROXY+"/recipes/transcribe-file?format="+encodeURIComponent(format),{
+    method:"POST",headers:{"Content-Type":"application/octet-stream","Authorization":"Bearer "+token},body:file,signal:ctl.signal
+  }).then(function(response){
+    return response.json().catch(function(){return {};}).then(function(data){
+      if(!response.ok||!String(data.text||"").trim())throw new Error(data.error||("Transcription indisponible (HTTP "+response.status+")"));
+      return data;
+    });
+  }).catch(function(err){
+    if(err.name==="AbortError")throw new Error("Délai de transcription dépassé");
     throw err;
   }).finally(function(){clearTimeout(timer);});
 }
